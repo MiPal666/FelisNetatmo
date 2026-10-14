@@ -1,0 +1,47 @@
+# Sailfish SDK / mb2 / rpm build state
+.sfdk/
+.mersdk/
+/RPMS/
+/SRPMS/
+/BUILD/
+/BUILDROOT/
+/rpmbuild/
+/build/
+/build-*/
+/Makefile
+/Makefile.*
+/harbour-felisnetatmo
+/.qmake.stash
+/.qmake.cache
+*.o
+*.obj
+*.a
+*.so
+*.rpm
+*.src.rpm
+*.tar.bz2
+*.qm
+moc_*
+qrc_*
+*.log
+
+# Qt Creator and editor local state
+*.pro.user
+*.pro.user.*
+*.user
+*.user.*
+*.autosave
+*~
+.vscode/
+.idea/
+
+# Never commit credentials, OAuth tokens or runtime caches
+.env
+.env.*
+credentials.json
+preferences.json
+readings.json
+*token*.json
+*.pem
+*.key
+documentation.list

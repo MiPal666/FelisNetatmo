@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Felis Netatmo
+Exec=harbour-felisnetatmo
+Icon=harbour-felisnetatmo
+X-Nemo-Application-Type=silica-qt5
+[X-Sailjail]
+Permissions=Internet
+OrganizationName=cz.mipal
+ApplicationName=harbour-felisnetatmo
