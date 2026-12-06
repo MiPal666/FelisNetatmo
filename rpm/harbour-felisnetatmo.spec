@@ -1,9 +1,10 @@
 Name:       harbour-felisnetatmo
 Summary:    Compact Netatmo weather data for Sailfish OS
-Version:    0.1.0
-Release:    15
+Version:    1.0.0
+Release:    1
 Group:      Qt/Qt
 License:    GPL-3.0-or-later
+URL:        https://github.com/MiPal666/FelisNetatmo
 Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5
 BuildRequires: pkgconfig(sailfishapp) >= 1.0.2
@@ -23,7 +24,7 @@ Uses OAuth refresh tokens, homestatus with getstationsdata fallback, manual refr
 %setup -q -n %{name}-%{version}
 
 %build
-%qmake5
+%qmake5 VERSION=%{version} RELEASE=%{release}
 %make_build
 
 %install
@@ -43,6 +44,7 @@ desktop-file-install --delete-original --dir %{buildroot}%{_datadir}/application
 
 %files
 %license LICENSE
+%doc README.md CHANGELOG.md
 %{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop

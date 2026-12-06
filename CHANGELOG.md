@@ -4,6 +4,17 @@ All notable changes to Felis Netatmo are documented here.
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions. Application versions and RPM package release revisions are separate: the first public application version is **0.1.0**, and the tested RPM build is **0.1.0-15**. Earlier `-1` through `-14` packages were internal development/test iterations, not separate public releases.
 
+## [1.0.0] — 2026-12-06
+
+### Changed
+
+- Stable release, RPM version 1.0.0-1.
+- Standardised About page with the original application icon, dynamic RPM version, credits and project links.
+- Separate Help page accessible from the main menu and About, preserving all existing help and privacy information and adding Netatmo API setup instructions.
+- Updated Czech translations for About and Help.
+- Updated documentation and RPM metadata.
+- Measurement handling, Netatmo API, credentials, refresh behaviour and cover are unchanged.
+
 ## [0.1.0] — 2026-10-14
 
 ### Added

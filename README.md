@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>Version 0.1.0</strong> · English / Czech · GPL-3.0-or-later
+  <strong>Version 1.0.0</strong> · English / Czech · GPL-3.0-or-later
 </p>
 
 <p align="center">
@@ -26,6 +26,8 @@
 - **Offline behaviour:** retain the last valid values and their source if fetching fails; indicate the error without confusing it with a dangerous CO₂ reading. Show placeholders if nothing has been received yet.
 - **Sailfish-native interface:** Silica, system Ambience background, an app cover with both temperatures, responsive layout and scroll fallback on smaller screens.
 - **English** as the source/fallback language, **Czech** translation. No graphs, history or independent background service.
+
+The main pull-down menu contains separate **About** and **Help** pages. Help explains supported equipment, API setup, data sources, measurements, CO₂ colours, refresh behaviour and privacy. It is also accessible from About.
 
 ## Supported equipment
 
@@ -82,7 +84,7 @@ sfdk config target=<your-installed-aarch64-target>
 sfdk build
 ```
 
-The resulting RPM is created under `RPMS/`, for example `harbour-felisnetatmo-0.1.0-15.aarch64.rpm`. Install it on your Sailfish device using your usual RPM installation workflow. Restart the application completely (including its cover) after upgrading an installed RPM.
+The resulting RPM is created under `RPMS/`, for example `harbour-felisnetatmo-1.0.0-1.aarch64.rpm`. Install it on your Sailfish device using your usual RPM installation workflow. Restart the application completely (including its cover) after upgrading an installed RPM.
 
 **Important build details:** keep the `rpm/harbour-felisnetatmo.spec` preparation step as `%setup -q`. QML pages and images are installed **file by file** instead of copying the whole QML tree recursively; on some Sailfish SDK hosts recursive copying fails with `Value too large for defined data type`. Czech `.qm` is compiled directly from the `.ts` catalogue using `lrelease` without running a recursive `lupdate` scan.
 
@@ -111,6 +113,8 @@ If a refresh fails, the last measurements remain visible along with their origin
 
 - **Package:** `harbour-felisnetatmo`
 - **Project maintainer:** [MiPal666](https://github.com/MiPal666)
+- **Created by Michal with the assistance of Klára (AI).**
+- **Felis application family:** [apps.feliscatus.cz](https://apps.feliscatus.cz)
 - **Source licence:** [GNU General Public License v3 or later](LICENSE) (`GPL-3.0-or-later`)
 - **Changes:** [CHANGELOG.md](CHANGELOG.md)
 

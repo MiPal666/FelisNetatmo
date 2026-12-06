@@ -6,6 +6,12 @@ TARGET = harbour-felisnetatmo
 CONFIG += sailfishapp_no_deploy_qml sailfishapp c++11
 QT += network
 
+# Use the RPM version and release supplied by the spec; no second hardcoded version.
+FELISNETATMO_BUILD_VERSION = $$VERSION
+isEmpty(FELISNETATMO_BUILD_VERSION): FELISNETATMO_BUILD_VERSION = development
+!isEmpty(VERSION):!isEmpty(RELEASE): FELISNETATMO_BUILD_VERSION = $${VERSION}-$${RELEASE}
+DEFINES += APP_VERSION=\\\"$$FELISNETATMO_BUILD_VERSION\\\"
+
 SOURCES += src/main.cpp \
            src/netatmoclient.cpp
 HEADERS += src/netatmoclient.h
@@ -17,7 +23,8 @@ qml_root.path = /usr/share/$${TARGET}/qml
 
 qml_pages.files = qml/pages/MainPage.qml \
                   qml/pages/SettingsPage.qml \
-                  qml/pages/AboutPage.qml
+                  qml/pages/AboutPage.qml \
+                  qml/pages/HelpPage.qml
 qml_pages.path = /usr/share/$${TARGET}/qml/pages
 
 qml_components.files = qml/components/StationPanel.qml \
@@ -50,6 +57,7 @@ DISTFILES += qml/harbour-felisnetatmo.qml \
              qml/pages/MainPage.qml \
              qml/pages/SettingsPage.qml \
              qml/pages/AboutPage.qml \
+             qml/pages/HelpPage.qml \
              qml/components/StationPanel.qml \
              qml/components/Co2Gauge.qml \
              qml/components/MetricTile.qml \

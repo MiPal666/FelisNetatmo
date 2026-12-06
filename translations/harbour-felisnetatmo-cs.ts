@@ -81,9 +81,40 @@
   <context>
     <name>AboutPage</name>
     <message>
+      <source>Version %1</source>
+      <translation>Verze %1</translation>
+    </message>
+    <message>
+      <source>Created by Michal with the assistance of Klára (AI).</source>
+      <translation>Vytvořil Michal s pomocí Kláry (AI)</translation>
+    </message>
+    <message>
+      <source>License: GPL-3.0-or-later</source>
+      <translation>Licence: GPL-3.0-or-later</translation>
+    </message>
+    <message>
+      <source>GitHub repository</source>
+      <translation>Repozitář na GitHubu</translation>
+    </message>
+    <message>
       <source>About</source>
       <translation>O aplikaci</translation>
     </message>
+    <message>
+      <source>Independent project; not affiliated with Netatmo. Licensed under GPL-3.0-or-later.</source>
+      <translation>Nezávislý projekt bez spojení se společností Netatmo. Licence GPL-3.0-or-later.</translation>
+    </message>
+    <message>
+      <source>Help</source>
+      <translation>Nápověda</translation>
+    </message>
+    <message>
+      <source>A compact, native Sailfish OS app for current measurements from one indoor Netatmo station and one outdoor module.</source>
+      <translation>Kompaktní nativní aplikace pro Sailfish OS zobrazující aktuální měření z jedné vnitřní stanice Netatmo a jednoho venkovního modulu.</translation>
+    </message>
+  </context>
+  <context>
+    <name>HelpPage</name>
     <message>
       <source>Privacy and access</source>
       <translation>Soukromí a přístup</translation>
@@ -117,10 +148,6 @@
       <translation>U času měření se zobrazují i sekundy. Jde o čas měření stanice, nikoli stažení dat. HS poskytuje stav baterie, pokud není dostupné procento. Surová hodnota battery_level není procento.</translation>
     </message>
     <message>
-      <source>Independent project; not affiliated with Netatmo. Licensed under GPL-3.0-or-later.</source>
-      <translation>Nezávislý projekt bez spojení se společností Netatmo. Licence GPL-3.0-or-later.</translation>
-    </message>
-    <message>
       <source>Unavailable measurements</source>
       <translation>Nedostupná měření</translation>
     </message>
@@ -136,9 +163,29 @@
       <source>Green: below 1,000 ppm; yellow: 1,000–1,399 ppm; orange: 1,400–1,999 ppm; red: 2,000 ppm and above. The dial ends at 2,000 ppm, but the displayed number does not. These are Felis Netatmo display thresholds, not an official Netatmo air-quality scale.</source>
       <translation>Zelená: pod 1 000 ppm; žlutá: 1 000–1 399 ppm; oranžová: 1 400–1 999 ppm; červená: od 2 000 ppm. Stupnice končí na 2 000 ppm, ale zobrazené číslo není omezené. Jde o hranice zobrazení ve Felis Netatmo, nikoli o oficiální stupnici kvality vzduchu Netatmo.</translation>
     </message>
+    <message>
+      <source>Help</source>
+      <translation>Nápověda</translation>
+    </message>
+    <message>
+      <source>Netatmo API setup</source>
+      <translation>Nastavení Netatmo API</translation>
+    </message>
+    <message>
+      <source>Netatmo Connect</source>
+      <translation>Netatmo Connect</translation>
+    </message>
+    <message>
+      <source>Create your own application at Netatmo Connect (dev.netatmo.com/apps). Generate a refresh token with the read_station permission. In Felis Netatmo Settings, enter your Client ID, Client Secret and Refresh Token, then save. Access tokens are renewed automatically.</source>
+      <translation>Vytvoř si vlastní aplikaci v Netatmo Connect (dev.netatmo.com/apps). Vygeneruj obnovovací token s oprávněním read_station. V Nastavení Felis Netatmo zadej Client ID, Client Secret a Refresh Token a ulož je. Přístupové tokeny se obnovují automaticky.</translation>
+    </message>
   </context>
   <context>
     <name>MainPage</name>
+    <message>
+      <source>Help</source>
+      <translation>Nápověda</translation>
+    </message>
     <message>
       <source>About</source>
       <translation>O aplikaci</translation>
