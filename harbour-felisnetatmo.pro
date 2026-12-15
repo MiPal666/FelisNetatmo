@@ -5,6 +5,10 @@ TARGET = harbour-felisnetatmo
 # QML files instead of using sailfishapp's recursive qml.files = qml rule.
 CONFIG += sailfishapp_no_deploy_qml sailfishapp c++11
 QT += network
+CONFIG += link_pkgconfig
+PKGCONFIG += sailfishsecrets
+QMAKE_CXXFLAGS += -fstack-protector-strong -fPIE
+QMAKE_LFLAGS += -pie -Wl,-z,relro,-z,now
 
 # Use the RPM version and release supplied by the spec; no second hardcoded version.
 FELISNETATMO_BUILD_VERSION = $$VERSION
