@@ -1,7 +1,7 @@
 # Security maintenance 1.0.1
 
 Baseline: v1.0.0, commit 7b76025e9be4e5076040b4a6ed07ac2218cf1321.
-Maintenance candidate: 1.0.1-0.1. Not approved for release.
+Tested maintenance candidate: 1.0.1-0.1. Final build candidate: 1.0.1-1, pending package verification and explicit release approval.
 
 ## Scope and status
 
@@ -18,7 +18,7 @@ Source comparison: 12/12 new maintenance wiring conditions met (baseline 0/12 fo
 
 ## Tests
 
-- Standalone console test project: tests/security_probe.pro. Build with the matching Sailfish Qt Core/Network and Sailfish Secrets development libraries; no QtTest module is required. Run the resulting security_probe binary in the target environment. It uses the actual production helpers for TLS policy, declared and streamed reply limits, credential validation, UUID validation and local JSON bounds. Native probe not yet executed.
+- Standalone console test project: tests/security_probe.pro. Build with the matching Sailfish Qt Core/Network and Sailfish Secrets development libraries; no QtTest module is required. Run the resulting security_probe binary in the target environment. It uses the actual production helpers for TLS policy, declared and streamed reply limits, credential validation, UUID validation and local JSON bounds. Native probe executed on Jolla Phone 2026 (aarch64): 6/6 PASS.
 - Use an existing configured installation for migration: verify startup, last readings, interval, HS/GST and cover, and confirm legacy file is gone without printing its contents. Confirm state file contains identifiers/flags only, permissions are 0600, directory 0700.
 - Restart app, reboot phone, verify DeviceLock interaction and continued access.
 - Verify manual/automatic refresh, source labels/timestamps, 429 no extra fallback, offline cache and reconnect. Verify demo before credentials and hidden after setup. Verify saving only the interval does not change credentials.
@@ -34,7 +34,11 @@ Clean build after explicit sailfishapp linkage; RPM hash and installed files ver
 Migration from 1.0.0-1 passed without new credentials; legacy JSON absent; journal contains only active and schema, 0600 within 0700 directory. App restart, readings, interval change, offline preservation, reconnect and phone reboot passed by maintainer report.
 Original access expiration 2026-12-09 11:50 local, before successful migration on December 15; successful authenticated readings after migration and reboot demonstrate renewal and persistence of a usable credential set. No separate token identity comparison was performed.
 All ldd dependencies resolved; system libssl/libcrypto 1.1 linked transitively; system OpenSSL 3.5.7 also installed. Public upstream 1.1.1 support ended 2023-09-11. Exact Jolla backport coverage and applicability require package-level review; do not replace system ABI libraries from this app.
-Initial native probe build blocked by missing SDK QtTest module; converted to console checks using the same production helpers. No runtime probe result yet.
+Initial native probe build blocked by missing SDK QtTest module; converted to console checks using the same production helpers. i486 SDK runtime lacked libsailfishsecrets.so.0; aarch64 probe compiled and ran on the phone: requestPolicy, declaredSize, streamedSize, credentialValidation, journalIdentifier, localFileLimit all PASS (6/6). These are helper-level checks with synthetic replies; no real invalid-certificate or redirect server fixture was executed.
+
+Dependency inventory on device: Qt Core/Network 5.6.3+git60-1.19.6.jolla; libsailfishsecrets 0.2.44-1.14.3.jolla; openssl1.1 1.1.1w+git1-1.1.3.jolla. The installed openssl1.1 changelog records packaging/compatibility changes, not post-EOL security backports. System CVE coverage is not established; no bundled libraries were found. Track this separately from application-specific fixes.
+
+Outstanding verification: FORTIFY compiler flags, final RPM integrity and upgrade smoke test, live invalid-TLS/redirect fixtures and destructive Secrets failure/removal scenarios with disposable credentials. Do not risk the working production account for these tests.
 
 ## Recovery limits / rollback
 
