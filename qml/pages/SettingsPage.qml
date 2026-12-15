@@ -11,7 +11,7 @@ Dialog {
     property bool completeCredentials: idField.text.trim().length > 0
                                        && secretField.text.trim().length > 0
                                        && refreshField.text.trim().length > 0
-    canAccept: !netatmo.busy && (!credentialsEdited || completeCredentials)
+    canAccept: netatmo.credentialsReady && !netatmo.busy && (!credentialsEdited || completeCredentials)
 
     SilicaFlickable {
         anchors.fill: parent
@@ -99,7 +99,7 @@ Dialog {
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeExtraSmall
                 wrapMode: Text.WordWrap
-                text: qsTr("Leave Client Secret and Refresh Token empty to keep your existing credentials. To change access, enter all three fields. Credentials are stored locally, not encrypted.")
+                text: qsTr("Leave Client Secret and Refresh Token empty to keep your existing credentials. To change access, enter all three fields. Credentials are stored in Sailfish Secrets.")
             }
 
             Button {
