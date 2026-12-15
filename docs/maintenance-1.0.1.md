@@ -1,16 +1,16 @@
 # Security maintenance 1.0.1
 
 Baseline: v1.0.0, commit 7b76025e9be4e5076040b4a6ed07ac2218cf1321.
-Tested maintenance candidate: 1.0.1-0.1. Final build candidate: 1.0.1-1, package digest and ELF checks passed; installed and running by maintainer report. Pending final installed-file verification, backup cleanup and explicit release approval.
+Tested maintenance candidate: 1.0.1-0.1. Final build candidate: 1.0.1-1, package digest and ELF checks passed; installed and running by maintainer report. Release approved by maintainer on 2026-12-15. Final installed-file verification and local backup cleanup have not been independently confirmed.
 
 ## Scope and status
 
 | ID | Baseline | Candidate | Validation remaining |
 |---|---|---|---|
-| NET-01 | Owner-only plaintext credentials.json | Owner-only standalone device-lock Secrets; journal stores identifiers, not credentials; read-back before activation; recover pending/retired/clearing operations; no plaintext fallback; retain unsaved rotated response in memory and stop network until storage is retried | SDK build, real migration, reboot, token rotation, failure/retry, removal |
-| NET-02 | HTTPS constants, no explicit redirect policy or TLS floor | Reject all 3xx, require TLS >=1.2 and peer verification, no cookie/cache handling | Native probe, real valid/invalid TLS and redirect fixture |
-| NET-03 | Unbounded readAll on replies and local JSON | 64 KiB OAuth, 2 MiB measurement/local JSON; bounded buffer and parser, abort oversized declared/streamed bodies; retain 20-second deadline | Native probe and integration |
-| NET-04 | System Qt/Silica/SailfishApp | Full baseline Git tree reviewed: no vendored third-party libraries; new system Sailfish Secrets dependency declared | Check installed RPM dependencies, versions and relevant vendor patches/CVE; no assertion of system-wide CVE clearance |
+| NET-01 | Owner-only plaintext credentials.json | Owner-only standalone device-lock Secrets; journal stores identifiers, not credentials; read-back before activation; recover pending/retired/clearing operations; no plaintext fallback; retain unsaved rotated response in memory and stop network until storage is retried | Failure/retry and removal with disposable credentials; direct refresh-token identity comparison not performed |
+| NET-02 | HTTPS constants, no explicit redirect policy or TLS floor | Reject all 3xx, require TLS >=1.2 and peer verification, no cookie/cache handling | Native probe passed; live TLS and redirect fixtures remain |
+| NET-03 | Unbounded readAll on replies and local JSON | 64 KiB OAuth, 2 MiB measurement/local JSON; bounded buffer and parser, abort oversized declared/streamed bodies; retain 20-second deadline | Native probe passed; live oversized-response integration remains |
+| NET-04 | System Qt/Silica/SailfishApp | Full baseline Git tree reviewed: no vendored third-party libraries; new system Sailfish Secrets dependency declared | Installed dependency inventory completed; vendor backports/CVE coverage remains unverified |
 
 Sailjail retains existing organization/application identity and adds only Secrets to Internet. Qt 5.6-compatible redirect attribute is intentional. Build flags request PIC objects linked as PIE, RELRO/NOW and strong stack protector. Verify actual ELF and RPM, not just flags.
 
