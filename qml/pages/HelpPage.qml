@@ -90,7 +90,7 @@ Page {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
                 wrapMode: Text.WordWrap
-                text: qsTr("You provide your own Netatmo API credentials. They are stored locally with owner-only permissions but are not encrypted. The app connects directly to Netatmo.")
+                text: qsTr("You provide your own Netatmo API credentials. They are stored in Sailfish Secrets with owner-only access. The app connects directly to Netatmo.")
             }
 
             Item { width: 1; height: Theme.paddingLarge }
