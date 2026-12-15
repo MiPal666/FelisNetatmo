@@ -76,8 +76,12 @@ bool validPayload(const QByteArray &payload)
     }
     const auto access = obj.value(QStringLiteral("access_token"));
     const QString token = access.toString();
-    if (!access.isString() || token.contains(QLatin1Char('\r')) || token.contains(QLatin1Char('\n')))
+    if (!access.isString())
         return false;
+    for (const QChar ch : token) {
+        if (ch.unicode() < 0x21 || ch.unicode() > 0x7e)
+            return false;
+    }
     const double expires = obj.value(QStringLiteral("expires_at")).toDouble(-1);
     return qIsFinite(expires) && expires >= 0 && expires <= 4102444800.0;
 }
@@ -284,7 +288,8 @@ bool NetatmoClient::writeCredentialState(const QVariantMap &state)
 bool NetatmoClient::removeLocalFile(const QString &filename)
 {
     const QString path = configDir() + QLatin1Char('/') + filename;
-    return !QFileInfo::exists(path) || QFile::remove(path);
+    const QFileInfo info(path);
+    return (!info.exists() && !info.isSymLink()) || QFile::remove(path);
 }
 
 bool NetatmoClient::resetAccountCache()
@@ -461,9 +466,16 @@ void NetatmoClient::initializeCredentials()
             }
             ids.append(id);
         }
-        if ((m_credentialState.contains(pendingKey) && m_credentialState.contains(retiredKey))
-                || (m_credentialState.contains(clearingKey) &&
-                    (m_credentialState.contains(pendingKey) || m_credentialState.contains(retiredKey)))) {
+        const bool pending = m_credentialState.contains(pendingKey);
+        const bool retired = m_credentialState.contains(retiredKey);
+        const bool clearing = m_credentialState.contains(clearingKey);
+        if ((pending && retired)
+                || (retired && !m_credentialState.contains(activeKey))
+                || (pending != m_credentialState.contains(resetKey))
+                || (pending && m_credentialState.value(resetKey).type() != QVariant::Bool)
+                || (clearing && (m_credentialState.value(clearingKey).type() != QVariant::Bool
+                                 || !m_credentialState.value(clearingKey).toBool()
+                                 || pending || retired))) {
             finishInitialization(false);
             return;
         }
@@ -530,7 +542,7 @@ void NetatmoClient::recoverCredentials()
     }
     const QString legacyPath = configDir() + QLatin1Char('/') + legacyFile;
     if (!QFileInfo::exists(legacyPath)) {
-        finishInitialization(!m_credentialState.contains(retiredKey));
+        finishInitialization(!m_credentialState.contains(retiredKey) && m_pendingRotation.isEmpty());
         return;
     }
     const auto old = fromFile(legacyPath);
@@ -876,6 +888,10 @@ void NetatmoClient::requestToken()
         const qint64 expires = QDateTime::currentMSecsSinceEpoch() / 1000
                 + (ttlOk ? qBound<qint64>(0, ttl, 86400) : 0);
         const QByteArray payload = makePayload(m_clientId, m_clientSecret, newRefresh, newAccess, expires);
+        if (!validPayload(payload)) {
+            finishWithError(tr("Netatmo did not return valid tokens."));
+            return;
+        }
         m_pendingRotation = payload;
         storeCredentials(payload, false, [this](bool ok) {
             if (!ok) {
