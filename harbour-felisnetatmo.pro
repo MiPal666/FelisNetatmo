@@ -7,7 +7,7 @@ CONFIG += sailfishapp_no_deploy_qml sailfishapp c++11
 QT += network
 CONFIG += link_pkgconfig
 PKGCONFIG += sailfishsecrets
-QMAKE_CXXFLAGS += -fstack-protector-strong -fPIE
+QMAKE_CXXFLAGS += -fstack-protector-strong -fPIC
 QMAKE_LFLAGS += -pie -Wl,-z,relro,-z,now
 
 # Use the RPM version and release supplied by the spec; no second hardcoded version.
