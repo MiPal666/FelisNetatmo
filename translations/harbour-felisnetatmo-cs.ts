@@ -128,8 +128,8 @@
       <translation>Tato verze podporuje pouze JEDNU hlavní vnitřní stanici a JEDEN venkovní modul (NAModule1). Další stanice ani moduly se nezobrazují. Toto omezení je záměrné, protože aplikace byla navržena jen pro tuto sestavu.</translation>
     </message>
     <message>
-      <source>You provide your own Netatmo API credentials. They are stored locally with owner-only permissions but are not encrypted. The app connects directly to Netatmo.</source>
-      <translation>Přístupové údaje k Netatmo API zadáváš sám. Ukládají se lokálně s přístupem pouze pro vlastníka, ale nejsou šifrované. Aplikace komunikuje přímo s Netatmo.</translation>
+      <source>You provide your own Netatmo API credentials. They are stored in Sailfish Secrets with owner-only access. The app connects directly to Netatmo.</source>
+      <translation>Přístupové údaje k Netatmo API zadáváš sám. Ukládají se do Sailfish Secrets s přístupem pouze pro vlastníka. Aplikace komunikuje přímo s Netatmo.</translation>
     </message>
     <message>
       <source>A compact, native Sailfish OS app for current Netatmo measurements. Set automatic refresh to 1–60 minutes in Settings. The main screen and cover update together while the app is running. Manual refresh is also available. There are no graphs or history.</source>
@@ -242,6 +242,10 @@
       <source>Settings</source>
       <translation>Nastavení</translation>
     </message>
+      <message>
+      <source>Retry secure storage</source>
+      <translation>Zkusit zabezpečené uložení znovu</translation>
+    </message>
   </context>
   <context>
     <name>SettingsPage</name>
@@ -274,7 +278,7 @@
       <translation>Přístupové údaje Netatmo API</translation>
     </message>
     <message>
-      <source>Leave Client Secret and Refresh Token empty to keep your existing credentials. To change access, enter all three fields. Credentials are stored locally, not encrypted.</source>
+      <source>Leave Client Secret and Refresh Token empty to keep your existing credentials. To change access, enter all three fields. Credentials are stored in Sailfish Secrets.</source>
       <translation>Chceš-li ponechat současné přístupové údaje, nech Client Secret a Refresh Token prázdné. Pro změnu přístupu vyplň všechny tři položky. Údaje se ukládají lokálně, bez šifrování.</translation>
     </message>
   </context>
@@ -403,6 +407,30 @@
     <message>
       <source>Using GST measurements</source>
       <translation>Používám měření GST</translation>
+    </message>
+      <message>
+      <source>Unexpected Netatmo HTTP redirect.</source>
+      <translation>Neočekávané přesměrování Netatmo HTTP.</translation>
+    </message>
+    <message>
+      <source>Netatmo TLS verification failed.</source>
+      <translation>Ověření TLS spojení s Netatmo selhalo.</translation>
+    </message>
+    <message>
+      <source>Netatmo response exceeded the size limit.</source>
+      <translation>Odpověď Netatmo překročila povolenou velikost.</translation>
+    </message>
+    <message>
+      <source>Invalid Netatmo credentials.</source>
+      <translation>Neplatné přístupové údaje Netatmo.</translation>
+    </message>
+    <message>
+      <source>Secure credential storage failed. Retry secure storage.</source>
+      <translation>Zabezpečené uložení přístupových údajů selhalo. Zkus uložení znovu.</translation>
+    </message>
+    <message>
+      <source>Rotated token not saved. Keep the app open and retry secure storage.</source>
+      <translation>Obnovený token nebyl uložen. Nezavírej aplikaci a zkus zabezpečené uložení znovu.</translation>
     </message>
   </context>
 </TS>
