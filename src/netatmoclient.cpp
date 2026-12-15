@@ -38,8 +38,26 @@ void secureRequest(QNetworkRequest &request)
 
 // Guard against endless network waits (e.g. disconnected Wi-Fi / broken DNS).
 // The aborted reply follows the normal error path; no new request overlaps it.
-void addTimeout(QNetworkReply *reply)
+constexpr qint64 maxTokenResponse = 64 * 1024;
+constexpr qint64 maxReadingsResponse = 2 * 1024 * 1024;
+
+void guardReply(QNetworkReply *reply, qint64 limit)
 {
+    // Bound the decoded body even for chunked responses or a false/missing
+    // Content-Length. One extra byte distinguishes an exact-limit response.
+    reply->setReadBufferSize(limit + 1);
+    auto checkSize = [reply, limit]() {
+        bool ok = false;
+        const qint64 declared = reply->header(QNetworkRequest::ContentLengthHeader).toLongLong(&ok);
+        if ((ok && declared > limit) || reply->bytesAvailable() > limit) {
+            reply->setProperty("felisResponseTooLarge", true);
+            if (reply->isRunning())
+                reply->abort();
+        }
+    };
+    QObject::connect(reply, &QNetworkReply::metaDataChanged, reply, checkSize);
+    QObject::connect(reply, &QNetworkReply::readyRead, reply, checkSize);
+
     QTimer::singleShot(20000, reply, [reply]() {
         if (reply->isRunning())
             reply->abort();
@@ -92,7 +110,12 @@ QVariantMap fromFile(const QString &path)
     if (!file.open(QIODevice::ReadOnly))
         return QVariantMap();
     QJsonParseError error;
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &error);
+    if (file.size() > maxReadingsResponse)
+        return QVariantMap();
+    const QByteArray bytes = file.read(maxReadingsResponse + 1);
+    if (bytes.size() > maxReadingsResponse || !file.atEnd())
+        return QVariantMap();
+    const QJsonDocument doc = QJsonDocument::fromJson(bytes, &error);
     return error.error == QJsonParseError::NoError && doc.isObject()
             ? doc.object().toVariantMap() : QVariantMap();
 }
@@ -435,9 +458,17 @@ void NetatmoClient::requestToken()
     form.addQueryItem(QStringLiteral("client_secret"), m_clientSecret);
     form.addQueryItem(QStringLiteral("refresh_token"), m_refreshToken);
     QNetworkReply *reply = m_network.post(request, form.query(QUrl::FullyEncoded).toUtf8());
-    addTimeout(reply);
+    guardReply(reply, maxTokenResponse);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        const QByteArray bytes = reply->readAll();
+        const qint64 limit = maxTokenResponse;
+        const bool oversized = reply->property("felisResponseTooLarge").toBool()
+                || reply->bytesAvailable() > limit;
+        if (oversized) {
+            reply->deleteLater();
+            finishWithError(tr("Netatmo response exceeded the size limit."));
+            return;
+        }
+        const QByteArray bytes = reply->read(limit + 1);
         const int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QNetworkReply::NetworkError error = reply->error();
         reply->deleteLater();
@@ -497,9 +528,17 @@ void NetatmoClient::requestHomeStatus()
     secureRequest(request);
     request.setRawHeader("Authorization", "Bearer " + m_accessToken.toUtf8());
     QNetworkReply *reply = m_network.get(request);
-    addTimeout(reply);
+    guardReply(reply, maxReadingsResponse);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        const QByteArray bytes = reply->readAll();
+        const qint64 limit = maxReadingsResponse;
+        const bool oversized = reply->property("felisResponseTooLarge").toBool()
+                || reply->bytesAvailable() > limit;
+        if (oversized) {
+            reply->deleteLater();
+            finishWithError(tr("Netatmo response exceeded the size limit."));
+            return;
+        }
+        const QByteArray bytes = reply->read(limit + 1);
         const int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QNetworkReply::NetworkError error = reply->error();
         reply->deleteLater();
@@ -566,9 +605,17 @@ void NetatmoClient::requestStationsData(bool forDiscovery)
     secureRequest(request);
     request.setRawHeader("Authorization", "Bearer " + m_accessToken.toUtf8());
     QNetworkReply *reply = m_network.get(request);
-    addTimeout(reply);
+    guardReply(reply, maxReadingsResponse);
     connect(reply, &QNetworkReply::finished, this, [this, reply, forDiscovery]() {
-        const QByteArray bytes = reply->readAll();
+        const qint64 limit = maxReadingsResponse;
+        const bool oversized = reply->property("felisResponseTooLarge").toBool()
+                || reply->bytesAvailable() > limit;
+        if (oversized) {
+            reply->deleteLater();
+            finishWithError(tr("Netatmo response exceeded the size limit."));
+            return;
+        }
+        const QByteArray bytes = reply->read(limit + 1);
         const int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QNetworkReply::NetworkError error = reply->error();
         reply->deleteLater();
