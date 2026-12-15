@@ -7,6 +7,8 @@
 #include <QTimer>
 #include <Secrets/secretmanager.h>
 #include <functional>
+#include <memory>
+#include <QLockFile>
 
 class NetatmoClient : public QObject
 {
@@ -44,6 +46,7 @@ public:
     Q_INVOKABLE void saveCredentials(const QString &id, const QString &secret,
                                      const QString &refreshToken);
     Q_INVOKABLE void clearCredentials();
+    Q_INVOKABLE void retrySecureStorage();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void refreshIfStale();
     Q_INVOKABLE bool setRefreshIntervalMinutes(int minutes);
@@ -63,6 +66,8 @@ signals:
 private:
     Sailfish::Secrets::SecretManager m_secretManager;
     QVariantMap m_credentialState;
+    QByteArray m_pendingRotation;
+    std::unique_ptr<QLockFile> m_credentialLock;
     bool m_credentialsReady = false;
     QNetworkAccessManager m_network;
     QTimer m_refreshTimer;
@@ -99,7 +104,6 @@ private:
     void storeCredentials(const QByteArray &payload, bool resetCache, Completion done);
     bool writeCredentialState(const QVariantMap &state);
     bool applyCredentials(const QByteArray &payload);
-    QByteArray credentialPayload() const;
     void finishInitialization(bool success);
     void storageFailure();
     void finishRemoval();
