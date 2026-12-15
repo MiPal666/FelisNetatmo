@@ -16,6 +16,7 @@ public:
     explicit FakeReply(QObject *parent = nullptr) : QNetworkReply(parent)
     {
         open(QIODevice::ReadOnly);
+        setFinished(false);
     }
     void abort() override
     {
