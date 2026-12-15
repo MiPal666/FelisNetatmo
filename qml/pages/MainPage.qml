@@ -43,6 +43,11 @@ Page {
                 onClicked: netatmo.setDemoMode(!netatmo.demoMode)
             }
             MenuItem {
+                visible: !netatmo.credentialsReady && !netatmo.busy
+                text: qsTr("Retry secure storage")
+                onClicked: netatmo.retrySecureStorage()
+            }
+            MenuItem {
                 text: qsTr("Refresh")
                 enabled: !netatmo.busy && netatmo.configured && !netatmo.demoMode
                 onClicked: netatmo.refresh()
