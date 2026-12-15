@@ -1,0 +1,34 @@
+# Security maintenance 1.0.1
+
+Baseline: v1.0.0, commit 7b76025e9be4e5076040b4a6ed07ac2218cf1321.
+Maintenance candidate: 1.0.1-0.1. Not approved for release.
+
+## Scope and status
+
+| ID | Baseline | Candidate | Validation remaining |
+|---|---|---|---|
+| NET-01 | Owner-only plaintext credentials.json | Owner-only standalone device-lock Secrets; journal stores identifiers, not credentials; read-back before activation; recover pending/retired/clearing operations; no plaintext fallback; retain unsaved rotated response in memory and stop network until storage is retried | SDK build, real migration, reboot, token rotation, failure/retry, removal |
+| NET-02 | HTTPS constants, no explicit redirect policy or TLS floor | Reject all 3xx, require TLS >=1.2 and peer verification, no cookie/cache handling | Native probe, real valid/invalid TLS and redirect fixture |
+| NET-03 | Unbounded readAll on replies and local JSON | 64 KiB OAuth, 2 MiB measurement/local JSON; bounded buffer and parser, abort oversized declared/streamed bodies; retain 20-second deadline | Native probe and integration |
+| NET-04 | System Qt/Silica/SailfishApp | Full baseline Git tree reviewed: no vendored third-party libraries; new system Sailfish Secrets dependency declared | Check installed RPM dependencies, versions and relevant vendor patches/CVE; no assertion of system-wide CVE clearance |
+
+Sailjail retains existing organization/application identity and adds only Secrets to Internet. Qt 5.6-compatible redirect attribute is intentional. Build flags request PIC objects linked as PIE, RELRO/NOW and strong stack protector. Verify actual ELF and RPM, not just flags.
+
+Source comparison: 12/12 new maintenance wiring conditions met (baseline 0/12 for these newly introduced conditions). This is a static check, not a compiled or runtime test.
+
+## Tests
+
+- Standalone QtTest project: tests/security_probe.pro. Build with the matching Sailfish Qt and Sailfish Secrets development libraries and QtTest. Run the resulting security_probe binary in the target environment. It uses the actual production helpers for TLS policy, declared and streamed reply limits, credential validation, UUID validation and local JSON bounds. Native probe not yet executed.
+- Use an existing configured installation for migration: verify startup, last readings, interval, HS/GST and cover, and confirm legacy file is gone without printing its contents. Confirm state file contains identifiers/flags only, permissions are 0600, directory 0700.
+- Restart app, reboot phone, verify DeviceLock interaction and continued access.
+- Verify manual/automatic refresh, source labels/timestamps, 429 no extra fallback, offline cache and reconnect. Verify demo before credentials and hidden after setup. Verify saving only the interval does not change credentials.
+- Force token renewal only after migration is confirmed; verify new active identifier survives restart. Use a disposable account for fault injection and removal; never intentionally discard a production refresh token.
+- Test denied/cancelled Secrets access. No network request or plaintext fallback while vault is not ready. Retry secure storage; if a rotation was returned but not stored, keep the app open.
+- Test account change and removal with a disposable account: cache and secrets must not survive successful removal; settings interval may remain.
+- Verify clean build, RPM integrity, dynamic version, dependencies, license, hardening, no credentials in payload or logs. Compare production baseline before publishing.
+
+## Recovery limits / rollback
+
+A remote OAuth refresh and a local disk write cannot be one atomic transaction. A process/device failure between Netatmo rotating a token and durable Secrets storage may require generating a fresh refresh token. The journal recovers a pending secret once it exists; in-process retry keeps an unsaved response only while the app remains open.
+
+The old 1.0.0 RPM cannot read the new Secrets format. Retain the verified original RPM, but do not assume an old plaintext backup has a usable refresh token after rotation. Do not copy tokens to logs or source control. For rollback after migration, use a freshly generated refresh token if required; do not delete the vault or reset it merely to test downgrade. Release only after explicit approval and completed practical tests.
