@@ -5,10 +5,13 @@
 #include <QVariantMap>
 #include <QNetworkAccessManager>
 #include <QTimer>
+#include <Secrets/secretmanager.h>
+#include <functional>
 
 class NetatmoClient : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool credentialsReady READ credentialsReady NOTIFY credentialsReadyChanged)
     Q_PROPERTY(bool configured READ configured NOTIFY configuredChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool demoMode READ demoMode NOTIFY demoModeChanged)
@@ -25,6 +28,7 @@ class NetatmoClient : public QObject
 public:
     explicit NetatmoClient(QObject *parent = nullptr);
     bool configured() const;
+    bool credentialsReady() const { return m_credentialsReady; }
     bool busy() const { return m_busy; }
     bool demoMode() const { return m_demo; }
     QString clientId() const { return m_clientId; }
@@ -46,6 +50,7 @@ public:
     Q_INVOKABLE void setDemoMode(bool enabled);
 
 signals:
+    void credentialsReadyChanged();
     void configuredChanged();
     void refreshIntervalChanged();
     void busyChanged();
@@ -56,6 +61,9 @@ signals:
     void updateStateChanged();
 
 private:
+    Sailfish::Secrets::SecretManager m_secretManager;
+    QVariantMap m_credentialState;
+    bool m_credentialsReady = false;
     QNetworkAccessManager m_network;
     QTimer m_refreshTimer;
     qint64 m_lastRefreshAttemptMs = 0;
@@ -81,7 +89,22 @@ private:
     QString configDir() const;
     bool writeJson(const QString &filename, const QVariantMap &data);
     void readSettings();
-    bool persistTokens();
+    using Completion = std::function<void(bool)>;
+    using SecretRead = std::function<void(bool, bool, const QByteArray &)>;
+    void initializeCredentials();
+    void recoverCredentials();
+    void readSecret(const QString &id, SecretRead done);
+    void deleteSecret(const QString &id, Completion done);
+    void cleanupRetired(Completion done);
+    void storeCredentials(const QByteArray &payload, bool resetCache, Completion done);
+    bool writeCredentialState(const QVariantMap &state);
+    bool applyCredentials(const QByteArray &payload);
+    QByteArray credentialPayload() const;
+    void finishInitialization(bool success);
+    void storageFailure();
+    void finishRemoval();
+    bool removeLocalFile(const QString &filename);
+    bool resetAccountCache();
     void loadCache();
     void saveCache();
     void setBusy(bool value);
