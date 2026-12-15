@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>Version 1.0.0</strong> · English / Czech · GPL-3.0-or-later
+  <strong>Version 1.0.1</strong> · English / Czech · GPL-3.0-or-later
 </p>
 
 <p align="center">
@@ -84,7 +84,7 @@ sfdk config target=<your-installed-aarch64-target>
 sfdk build
 ```
 
-The resulting RPM is created under `RPMS/`, for example `harbour-felisnetatmo-1.0.0-1.aarch64.rpm`. Install it on your Sailfish device using your usual RPM installation workflow. Restart the application completely (including its cover) after upgrading an installed RPM.
+The resulting RPM is created under `RPMS/`, for example `harbour-felisnetatmo-1.0.1-1.aarch64.rpm`. Install it on your Sailfish device using your usual RPM installation workflow. Restart the application completely (including its cover) after upgrading an installed RPM.
 
 **Important build details:** keep the `rpm/harbour-felisnetatmo.spec` preparation step as `%setup -q`. QML pages and images are installed **file by file** instead of copying the whole QML tree recursively; on some Sailfish SDK hosts recursive copying fails with `Value too large for defined data type`. Czech `.qm` is compiled directly from the `.ts` catalogue using `lrelease` without running a recursive `lupdate` scan.
 
@@ -101,13 +101,15 @@ The application follows the Sailfish system language; other locales fall back to
 ## Privacy, security and limitations
 
 - The app connects **directly to Netatmo** over HTTPS. No separate Felis cloud, analytics backend or Raspberry Pi relay is used.
-- Credentials and tokens are stored **locally, unencrypted**, in owner-restricted files under `~/.config/cz.mipal/harbour-felisnetatmo/`. Treat backups of those files as sensitive.
-- Configuration includes `credentials.json`, `preferences.json` and `readings.json`; **do not commit or share** any of these files. The RPM/source archive contains no user-specific tokens.
+- Client ID, Client Secret, refresh and access tokens are stored in **Sailfish Secrets**, using standalone device-lock secrets with owner-only access. Existing `credentials.json` is migrated on first startup and removed only after verified secure storage. No plaintext fallback is used.
+- The owner-restricted directory `~/.config/cz.mipal/harbour-felisnetatmo/` contains `credential-state.json` (secret identifiers only), `preferences.json` and `readings.json` (latest measurements and home ID). **Do not commit or share** these files or old backups of `credentials.json`. The RPM/source archive contains no user-specific tokens.
+- OAuth and measurement requests use verified HTTPS (TLS 1.2 or newer), reject all redirects, and enforce a 20-second request deadline and response limits (64 KiB for OAuth, 2 MiB for measurements).
+- If a rotated token cannot be stored, automatic fetching stops. Keep the app open and select **Retry secure storage**; a token not yet durably stored may be lost if the process exits. Netatmo may require a new refresh token after such a failure.
 - Cached data are limited to the **latest readings** needed for offline display; there is no historical measurement database.
 - Automatic updates require the application process to be running. When the device sleeps, refresh timers may be delayed; the app checks again when it resumes.
 - The HS endpoint may behave differently for other Netatmo devices or change in the future. GST provides a fallback where possible.
 
-If a refresh fails, the last measurements remain visible along with their original timestamps and API source. A pale-red warning indicates that the update failed; successful renewal clears it. With no cached reading, values are replaced by dashes. Detailed error diagnostics remain in the app logs; **redact credentials and device/home identifiers** before sharing logs.
+If a refresh fails, the last measurements remain visible along with their original timestamps and API source. A pale-red warning indicates that the update failed; successful renewal clears it. With no cached reading, values are replaced by dashes. Diagnostic logs report status codes and generic errors, not credentials or device/home identifiers. Review logs before sharing.
 
 ## Project and licence
 
