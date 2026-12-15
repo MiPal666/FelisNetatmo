@@ -4,6 +4,18 @@ All notable changes to Felis Netatmo are documented here.
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions. Application versions and RPM package release revisions are separate: the first public application version is **0.1.0**, and the tested RPM build is **0.1.0-15**. Earlier `-1` through `-14` packages were internal development/test iterations, not separate public releases.
 
+## [1.0.1] — Unreleased
+
+### Security
+
+- Move Netatmo OAuth credentials and tokens to Sailfish Secrets with verified migration, owner-only access, crash-recovery journal, and explicit recovery of unsaved rotated tokens while the process remains open.
+- Reject HTTP redirects, require verified TLS 1.2 or later, and bound OAuth and measurements responses.
+- Keep Sailjail enabled with Internet and Secrets permissions only; add executable hardening build flags.
+
+### Changed
+
+- Update English/Czech help and error messages. Preserve measurements, cover, refresh interval, HS/GST fallback and offline readings.
+
 ## [1.0.0] — 2026-12-06
 
 ### Changed
