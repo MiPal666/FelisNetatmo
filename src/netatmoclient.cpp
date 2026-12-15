@@ -18,8 +18,69 @@
 #include <QSslSocket>
 #include <QStandardPaths>
 #include <QUrlQuery>
+#include <QUuid>
+#include <Secrets/secret.h>
+#include <Secrets/storedsecretrequest.h>
+#include <Secrets/storesecretrequest.h>
+#include <Secrets/deletesecretrequest.h>
+
+using namespace Sailfish::Secrets;
 
 namespace {
+constexpr int maxCredentialBytes = 32 * 1024;
+const QString stateFile = QStringLiteral("credential-state.json");
+const QString legacyFile = QStringLiteral("credentials.json");
+const QString readingsFile = QStringLiteral("readings.json");
+const QString activeKey = QStringLiteral("active");
+const QString pendingKey = QStringLiteral("pending");
+const QString retiredKey = QStringLiteral("retired");
+const QString clearingKey = QStringLiteral("clearing");
+const QString resetKey = QStringLiteral("resetCache");
+
+bool validSecretId(const QString &id)
+{
+    const QUuid uuid(id);
+    return !uuid.isNull() && uuid.toString().mid(1, 36) == id;
+}
+
+Secret::Identifier secretId(const QString &id)
+{
+    return Secret::Identifier(QStringLiteral("FelisNetatmo/oauth-") + id, QString(),
+                              QStringLiteral("org.sailfishos.secrets.plugin.storage.sqlite"));
+}
+
+QByteArray makePayload(const QString &id, const QString &secret, const QString &refresh,
+                       const QString &access, qint64 expires)
+{
+    return QJsonDocument(QJsonObject{
+        {QStringLiteral("client_id"), id}, {QStringLiteral("client_secret"), secret},
+        {QStringLiteral("refresh_token"), refresh}, {QStringLiteral("access_token"), access},
+        {QStringLiteral("expires_at"), double(expires)}
+    }).toJson(QJsonDocument::Compact);
+}
+
+bool validPayload(const QByteArray &payload)
+{
+    if (payload.isEmpty() || payload.size() > maxCredentialBytes)
+        return false;
+    QJsonParseError error;
+    const auto doc = QJsonDocument::fromJson(payload, &error);
+    if (error.error != QJsonParseError::NoError || !doc.isObject())
+        return false;
+    const auto obj = doc.object();
+    for (const auto &key : {"client_id", "client_secret", "refresh_token"}) {
+        const auto value = obj.value(QLatin1String(key));
+        if (!value.isString() || value.toString().trimmed().isEmpty())
+            return false;
+    }
+    const auto access = obj.value(QStringLiteral("access_token"));
+    const QString token = access.toString();
+    if (!access.isString() || token.contains(QLatin1Char('\r')) || token.contains(QLatin1Char('\n')))
+        return false;
+    const double expires = obj.value(QStringLiteral("expires_at")).toDouble(-1);
+    return qIsFinite(expires) && expires >= 0 && expires <= 4102444800.0;
+}
+
 const char *tokenUrl = "https://api.netatmo.com/oauth2/token";
 const char *stationsUrl = "https://api.netatmo.com/api/getstationsdata";
 const char *homeStatusUrl = "https://api.netatmo.com/api/homestatus";
@@ -124,15 +185,14 @@ QVariantMap fromFile(const QString &path)
 NetatmoClient::NetatmoClient(QObject *parent) : QObject(parent)
 {
     readSettings();
-    loadCache();
+    setBusy(true);
     // Periodic fetching is active only while this application process lives.
     // The cover shares the client data and updates after successful requests.
     m_refreshTimer.setInterval(m_refreshIntervalMinutes * 60 * 1000);
     m_refreshTimer.setSingleShot(false);
     connect(&m_refreshTimer, &QTimer::timeout,
             this, &NetatmoClient::refreshIfStale);
-    if (configured())
-        m_refreshTimer.start();
+    QTimer::singleShot(0, this, &NetatmoClient::initializeCredentials);
 }
 
 QString NetatmoClient::indoorApiSource() const
@@ -154,7 +214,7 @@ QString NetatmoClient::outdoorApiSource() const
 
 bool NetatmoClient::configured() const
 {
-    return !m_clientId.isEmpty() && !m_clientSecret.isEmpty()
+    return m_credentialsReady && !m_clientId.isEmpty() && !m_clientSecret.isEmpty()
             && !m_refreshToken.isEmpty();
 }
 
@@ -171,7 +231,7 @@ bool NetatmoClient::writeJson(const QString &filename, const QVariantMap &data)
     const QString path = configDir();
     if (!dir.mkpath(path))
         return false;
-    // Tokens are not encrypted; restrict file and directory access to the user.
+    // Preferences, cache and journal contain no OAuth secrets.
     if (!QFile(path).setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
                                     | QFileDevice::ExeOwner))
         return false;
@@ -182,8 +242,9 @@ bool NetatmoClient::writeJson(const QString &filename, const QVariantMap &data)
         file.cancelWriting();
         return false;
     }
-    if (file.write(QJsonDocument(QJsonObject::fromVariantMap(data))
-                   .toJson(QJsonDocument::Compact)) < 0) {
+    const QByteArray bytes = QJsonDocument(QJsonObject::fromVariantMap(data))
+            .toJson(QJsonDocument::Compact);
+    if (file.write(bytes) != bytes.size()) {
         file.cancelWriting();
         return false;
     }
@@ -195,12 +256,6 @@ bool NetatmoClient::writeJson(const QString &filename, const QVariantMap &data)
 
 void NetatmoClient::readSettings()
 {
-    const QVariantMap conf = fromFile(configDir() + QStringLiteral("/credentials.json"));
-    m_clientId = conf.value(QStringLiteral("client_id")).toString();
-    m_clientSecret = conf.value(QStringLiteral("client_secret")).toString();
-    m_refreshToken = conf.value(QStringLiteral("refresh_token")).toString();
-    m_accessToken = conf.value(QStringLiteral("access_token")).toString();
-    m_accessExpires = conf.value(QStringLiteral("expires_at")).toLongLong();
     const QVariantMap preferences = fromFile(configDir() + QStringLiteral("/preferences.json"));
     // No preference yet, or a legacy/invalid zero: use the agreed 5 minutes.
     // Only explicit user choices from 1 to 60 are accepted.
@@ -210,15 +265,279 @@ void NetatmoClient::readSettings()
             ? storedInterval : 5;
 }
 
-bool NetatmoClient::persistTokens()
+// Every new secret gets a unique ID: standalone secrets cannot be overwritten.
+// Journal pending before store, verify by reading, publish active, then retire old.
+// Recover a stored pending ID rather than discarding a possibly rotated token.
+bool NetatmoClient::writeCredentialState(const QVariantMap &state)
 {
-    QVariantMap data;
-    data.insert(QStringLiteral("client_id"), m_clientId);
-    data.insert(QStringLiteral("client_secret"), m_clientSecret);
-    data.insert(QStringLiteral("refresh_token"), m_refreshToken);
-    data.insert(QStringLiteral("access_token"), m_accessToken);
-    data.insert(QStringLiteral("expires_at"), m_accessExpires);
-    return writeJson(QStringLiteral("credentials.json"), data);
+    if (!writeJson(stateFile, state))
+        return false;
+    m_credentialState = state;
+    return true;
+}
+
+bool NetatmoClient::removeLocalFile(const QString &filename)
+{
+    const QString path = configDir() + QLatin1Char('/') + filename;
+    return !QFileInfo::exists(path) || QFile::remove(path);
+}
+
+bool NetatmoClient::resetAccountCache()
+{
+    if (!removeLocalFile(readingsFile))
+        return false;
+    m_homeId.clear();
+    m_bootstrapIndoor.clear();
+    m_bootstrapOutdoor.clear();
+    m_indoor.clear();
+    m_outdoor.clear();
+    emit readingsChanged();
+    return true;
+}
+
+QByteArray NetatmoClient::credentialPayload() const
+{
+    return makePayload(m_clientId, m_clientSecret, m_refreshToken, m_accessToken, m_accessExpires);
+}
+
+bool NetatmoClient::applyCredentials(const QByteArray &payload)
+{
+    if (!validPayload(payload))
+        return false;
+    const auto obj = QJsonDocument::fromJson(payload).object();
+    m_clientId = obj.value(QStringLiteral("client_id")).toString();
+    m_clientSecret = obj.value(QStringLiteral("client_secret")).toString();
+    m_refreshToken = obj.value(QStringLiteral("refresh_token")).toString();
+    m_accessToken = obj.value(QStringLiteral("access_token")).toString();
+    m_accessExpires = qint64(obj.value(QStringLiteral("expires_at")).toDouble());
+    return true;
+}
+
+void NetatmoClient::readSecret(const QString &id, SecretRead done)
+{
+    auto *r = new StoredSecretRequest(this);
+    r->setManager(&m_secretManager);
+    r->setIdentifier(secretId(id));
+    r->setUserInteractionMode(SecretManager::SystemInteraction);
+    connect(r, &Request::statusChanged, this, [r, done]() {
+        if (r->status() != Request::Finished)
+            return;
+        const bool ok = r->result().code() == Result::Succeeded;
+        const bool missing = r->result().errorCode() == Result::InvalidSecretError;
+        const QByteArray bytes = ok ? r->secret().data() : QByteArray();
+        r->deleteLater();
+        done(ok, missing, bytes);
+    });
+    r->startRequest();
+}
+
+void NetatmoClient::deleteSecret(const QString &id, Completion done)
+{
+    if (id.isEmpty()) {
+        done(true);
+        return;
+    }
+    auto *r = new DeleteSecretRequest(this);
+    r->setManager(&m_secretManager);
+    r->setIdentifier(secretId(id));
+    r->setUserInteractionMode(SecretManager::SystemInteraction);
+    connect(r, &Request::statusChanged, this, [r, done]() {
+        if (r->status() != Request::Finished)
+            return;
+        const bool ok = r->result().code() == Result::Succeeded ||
+                r->result().errorCode() == Result::InvalidSecretError;
+        r->deleteLater();
+        done(ok);
+    });
+    r->startRequest();
+}
+
+void NetatmoClient::cleanupRetired(Completion done)
+{
+    const QString id = m_credentialState.value(retiredKey).toString();
+    if (id.isEmpty()) {
+        done(true);
+        return;
+    }
+    deleteSecret(id, [this, done](bool ok) {
+        auto state = m_credentialState;
+        state.remove(retiredKey);
+        done(ok && writeCredentialState(state));
+    });
+}
+
+void NetatmoClient::storeCredentials(const QByteArray &payload, bool resetCache, Completion done)
+{
+    if (!validPayload(payload) || m_credentialState.contains(pendingKey)
+            || m_credentialState.contains(retiredKey) || m_credentialState.contains(clearingKey)) {
+        done(false);
+        return;
+    }
+    const QString id = QUuid::createUuid().toString().mid(1, 36);
+    auto state = m_credentialState;
+    state.insert(pendingKey, id);
+    state.insert(resetKey, resetCache);
+    if (!writeCredentialState(state)) {
+        done(false);
+        return;
+    }
+    auto *r = new StoreSecretRequest(this);
+    r->setManager(&m_secretManager);
+    Secret secret(secretId(id));
+    secret.setType(Secret::TypeBlob);
+    secret.setData(payload);
+    r->setSecretStorageType(StoreSecretRequest::StandaloneDeviceLockSecret);
+    r->setDeviceLockUnlockSemantic(SecretManager::DeviceLockKeepUnlocked);
+    r->setAccessControlMode(SecretManager::OwnerOnlyMode);
+    r->setEncryptionPluginName(QStringLiteral("org.sailfishos.secrets.plugin.encryption.openssl"));
+    r->setUserInteractionMode(SecretManager::SystemInteraction);
+    r->setSecret(secret);
+    connect(r, &Request::statusChanged, this, [this, r, id, payload, resetCache, done]() {
+        if (r->status() != Request::Finished)
+            return;
+        const bool ok = r->result().code() == Result::Succeeded;
+        r->deleteLater();
+        if (!ok) {
+            done(false);
+            return;
+        }
+        readSecret(id, [this, id, payload, resetCache, done](bool read, bool, const QByteArray &bytes) {
+            if (!read || bytes != payload || (resetCache && !resetAccountCache())) {
+                done(false);
+                return;
+            }
+            auto state = m_credentialState;
+            const QString old = state.value(activeKey).toString();
+            if (!old.isEmpty())
+                state.insert(retiredKey, old);
+            state.insert(activeKey, id);
+            state.remove(pendingKey);
+            state.remove(resetKey);
+            if (!writeCredentialState(state) || !removeLocalFile(legacyFile)
+                    || !applyCredentials(bytes)) {
+                done(false);
+                return;
+            }
+            cleanupRetired(done);
+        });
+    });
+    r->startRequest();
+}
+
+void NetatmoClient::initializeCredentials()
+{
+    const QString path = configDir() + QLatin1Char('/') + stateFile;
+    if (QFileInfo::exists(path)) {
+        m_credentialState = fromFile(path);
+        // An empty journal is deliberately represented by a schema marker.
+        if (m_credentialState.value(QStringLiteral("schema")).toInt() != 1) {
+            finishInitialization(false);
+            return;
+        }
+        QStringList ids;
+        for (const auto &key : {activeKey, pendingKey, retiredKey}) {
+            if (!m_credentialState.contains(key))
+                continue;
+            const QString id = m_credentialState.value(key).toString();
+            if (!validSecretId(id) || ids.contains(id)) {
+                finishInitialization(false);
+                return;
+            }
+            ids.append(id);
+        }
+        if ((m_credentialState.contains(pendingKey) && m_credentialState.contains(retiredKey))
+                || (m_credentialState.contains(clearingKey) &&
+                    (m_credentialState.contains(pendingKey) || m_credentialState.contains(retiredKey)))) {
+            finishInitialization(false);
+            return;
+        }
+    } else {
+        m_credentialState.insert(QStringLiteral("schema"), 1);
+    }
+    recoverCredentials();
+}
+
+void NetatmoClient::recoverCredentials()
+{
+    if (m_credentialState.value(clearingKey).toBool()) {
+        finishRemoval();
+        return;
+    }
+    const QString pending = m_credentialState.value(pendingKey).toString();
+    if (!pending.isEmpty()) {
+        readSecret(pending, [this, pending](bool ok, bool missing, const QByteArray &bytes) {
+            auto state = m_credentialState;
+            if (ok) {
+                if (!validPayload(bytes) || (state.value(resetKey).toBool() && !resetAccountCache())) {
+                    finishInitialization(false);
+                    return;
+                }
+                const QString old = state.value(activeKey).toString();
+                if (!old.isEmpty())
+                    state.insert(retiredKey, old);
+                state.insert(activeKey, pending);
+            } else if (!missing) {
+                finishInitialization(false);
+                return;
+            }
+            state.remove(pendingKey);
+            state.remove(resetKey);
+            if (!writeCredentialState(state)) {
+                finishInitialization(false);
+                return;
+            }
+            recoverCredentials();
+        });
+        return;
+    }
+    const QString active = m_credentialState.value(activeKey).toString();
+    if (!active.isEmpty()) {
+        readSecret(active, [this](bool ok, bool, const QByteArray &bytes) {
+            if (!ok || !applyCredentials(bytes) || !removeLocalFile(legacyFile)) {
+                finishInitialization(false);
+                return;
+            }
+            cleanupRetired([this](bool clean) { finishInitialization(clean); });
+        });
+        return;
+    }
+    const QString legacyPath = configDir() + QLatin1Char('/') + legacyFile;
+    if (!QFileInfo::exists(legacyPath)) {
+        finishInitialization(!m_credentialState.contains(retiredKey));
+        return;
+    }
+    const auto old = fromFile(legacyPath);
+    const QByteArray bytes = makePayload(old.value(QStringLiteral("client_id")).toString(),
+                                        old.value(QStringLiteral("client_secret")).toString(),
+                                        old.value(QStringLiteral("refresh_token")).toString(),
+                                        old.value(QStringLiteral("access_token")).toString(),
+                                        old.value(QStringLiteral("expires_at")).toLongLong());
+    storeCredentials(bytes, false, [this](bool ok) { finishInitialization(ok); });
+}
+
+void NetatmoClient::storageFailure()
+{
+    m_credentialsReady = false;
+    m_refreshTimer.stop();
+    emit credentialsReadyChanged();
+    emit configuredChanged();
+    finishWithError(tr("Secure credential storage failed. Restart the app before retrying."));
+}
+
+void NetatmoClient::finishInitialization(bool success)
+{
+    if (!success) {
+        storageFailure();
+        return;
+    }
+    m_credentialsReady = true;
+    if (configured())
+        loadCache();
+    setBusy(false);
+    emit configuredChanged();
+    emit credentialsReadyChanged();
+    if (configured())
+        refresh();
 }
 
 void NetatmoClient::loadCache()
@@ -280,35 +599,32 @@ void NetatmoClient::setUpdateFailed(bool failed)
 void NetatmoClient::saveCredentials(const QString &id, const QString &secret,
                                     const QString &refreshToken)
 {
-    if (m_busy)
+    if (m_busy || !m_credentialsReady)
         return;
     if (id.trimmed().isEmpty() || secret.trimmed().isEmpty()
             || refreshToken.trimmed().isEmpty()) {
         setError(tr("Enter the Client ID, Client Secret and Refresh Token."));
         return;
     }
-    m_clientId = id.trimmed();
-    m_clientSecret = secret.trimmed();
-    m_refreshToken = refreshToken.trimmed();
-    m_accessToken.clear();
-    m_accessExpires = 0;
-    if (!persistTokens()) {
-        setError(tr("Could not save credentials securely."));
+    const QByteArray payload = makePayload(id.trimmed(), secret.trimmed(),
+                                           refreshToken.trimmed(), QString(), 0);
+    if (!validPayload(payload)) {
+        setError(tr("Invalid Netatmo credentials."));
         return;
     }
-    // Never keep a cached home ID when the account credentials change.
-    m_homeId.clear();
-    m_bootstrapIndoor.clear();
-    m_bootstrapOutdoor.clear();
-    setUpdateFailed(false);
-    m_indoor.clear();
-    m_outdoor.clear();
-    saveCache();
-    emit readingsChanged();
-    if (m_demo)
-        setDemoMode(false);
-    emit configuredChanged();
-    refresh();
+    setBusy(true);
+    storeCredentials(payload, true, [this](bool ok) {
+        if (!ok) {
+            storageFailure();
+            return;
+        }
+        setUpdateFailed(false);
+        setBusy(false);
+        if (m_demo)
+            setDemoMode(false);
+        emit configuredChanged();
+        refresh();
+    });
 }
 
 bool NetatmoClient::setRefreshIntervalMinutes(int minutes)
@@ -340,35 +656,54 @@ bool NetatmoClient::setRefreshIntervalMinutes(int minutes)
 
 void NetatmoClient::clearCredentials()
 {
-    if (m_busy)
+    if (m_busy || !m_credentialsReady)
         return;
-    m_homeId.clear();
-    m_bootstrapIndoor.clear();
-    m_bootstrapOutdoor.clear();
-    m_clientId.clear();
-    m_clientSecret.clear();
-    m_refreshToken.clear();
+    setBusy(true);
     m_refreshTimer.stop();
-    m_lastRefreshAttemptMs = 0;
-    setUpdateFailed(false);
-    m_hsFailureCause.clear();
-    setRequestStatus(QString());
-    m_accessToken.clear();
-    m_accessExpires = 0;
-    QFile::remove(configDir() + QStringLiteral("/credentials.json"));
-    QFile::remove(configDir() + QStringLiteral("/readings.json"));
-    m_indoor.clear();
-    m_outdoor.clear();
-    emit configuredChanged();
-    emit readingsChanged();
-    setError(QString());
+    auto state = m_credentialState;
+    state.insert(clearingKey, true);
+    if (!writeCredentialState(state)) {
+        storageFailure();
+        return;
+    }
+    finishRemoval();
+}
+
+void NetatmoClient::finishRemoval()
+{
+    if (!removeLocalFile(legacyFile) || !resetAccountCache()) {
+        storageFailure();
+        return;
+    }
+    deleteSecret(m_credentialState.value(activeKey).toString(), [this](bool ok) {
+        QVariantMap emptyState;
+        emptyState.insert(QStringLiteral("schema"), 1);
+        if (!ok || !writeCredentialState(emptyState)) {
+            storageFailure();
+            return;
+        }
+        m_clientId.clear();
+        m_clientSecret.clear();
+        m_refreshToken.clear();
+        m_accessToken.clear();
+        m_accessExpires = 0;
+        m_lastRefreshAttemptMs = 0;
+        m_hsFailureCause.clear();
+        setRequestStatus(QString());
+        setUpdateFailed(false);
+        setError(QString());
+        m_credentialsReady = true;
+        setBusy(false);
+        emit configuredChanged();
+        emit credentialsReadyChanged();
+    });
 }
 
 void NetatmoClient::setDemoMode(bool enabled)
 {
     // Do not allow sample measurements to replace configured account data,
     // even if a future UI accidentally calls this method.
-    if (m_busy || enabled == m_demo || (enabled && configured()))
+    if (m_busy || !m_credentialsReady || enabled == m_demo || (enabled && configured()))
         return;
     m_demo = enabled;
     setUpdateFailed(false);
@@ -400,7 +735,7 @@ void NetatmoClient::setDemoMode(bool enabled)
 
 void NetatmoClient::refresh()
 {
-    if (m_busy || m_demo)
+    if (m_busy || m_demo || !m_credentialsReady)
         return;
     if (!configured()) {
         setError(tr("Enter your credentials in Settings first."));
@@ -426,7 +761,7 @@ void NetatmoClient::refresh()
 
 void NetatmoClient::refreshIfStale()
 {
-    if (m_busy || m_demo || !configured())
+    if (m_busy || m_demo || !m_credentialsReady || !configured())
         return;
     if (m_lastRefreshAttemptMs == 0
             || QDateTime::currentMSecsSinceEpoch() - m_lastRefreshAttemptMs
@@ -494,15 +829,18 @@ void NetatmoClient::requestToken()
         }
         // A new refresh token can invalidate the old one. Persist it before
         // issuing any further API request.
-        m_accessToken = newAccess;
-        m_refreshToken = newRefresh;
-        const qint64 ttl = data.value(QStringLiteral("expires_in"), 10800).toLongLong();
-        m_accessExpires = (QDateTime::currentMSecsSinceEpoch() / 1000) + qMax<qint64>(0, ttl - 60);
-        if (!persistTokens()) {
-            finishWithError(tr("Could not save the rotated refresh token. Stopping to avoid losing access."));
-            return;
-        }
-        requestReadings();
+        bool ttlOk = false;
+        const qint64 ttl = data.value(QStringLiteral("expires_in"), 10800).toLongLong(&ttlOk);
+        const qint64 expires = QDateTime::currentMSecsSinceEpoch() / 1000
+                + (ttlOk ? qBound<qint64>(0, ttl, 86400) : 0);
+        const QByteArray payload = makePayload(m_clientId, m_clientSecret, newRefresh, newAccess, expires);
+        storeCredentials(payload, false, [this](bool ok) {
+            if (!ok) {
+                storageFailure();
+                return;
+            }
+            requestReadings();
+        });
     });
 }
 
