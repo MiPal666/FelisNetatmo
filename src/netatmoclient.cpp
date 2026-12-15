@@ -90,8 +90,12 @@ const char *homeStatusUrl = "https://api.netatmo.com/api/homestatus";
 // instead of allowing an OAuth POST or Authorization header to be replayed.
 void secureRequest(QNetworkRequest &request)
 {
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                         QNetworkRequest::ManualRedirectPolicy);
+    // Sailfish Qt 5.6 predates RedirectPolicyAttribute.
+    request.setAttribute(QNetworkRequest::FollowRedirectsAttribute, false);
+    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+    request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
     QSslConfiguration tls = request.sslConfiguration();
     tls.setProtocol(QSsl::TlsV1_2OrLater);
     tls.setPeerVerifyMode(QSslSocket::VerifyPeer);
