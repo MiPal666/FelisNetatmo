@@ -4,7 +4,7 @@ All notable changes to Felis Netatmo are documented here.
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions. Application versions and RPM package release revisions are separate: the first public application version is **0.1.0**, and the tested RPM build is **0.1.0-15**. Earlier `-1` through `-14` packages were internal development/test iterations, not separate public releases.
 
-## [1.0.1] — Unreleased
+## [1.0.1] — 2026-12-15
 
 ### Security
 
