@@ -27,6 +27,9 @@ Uses OAuth refresh tokens, homestatus with getstationsdata fallback, manual refr
 
 %build
 %qmake5 VERSION=%{version} RELEASE=%{release}
+# SDK optflags append the weaker flag after the project flags. Normalize
+# exact standalone occurrences in the generated compiler command variables.
+sed -i -E '/^(CFLAGS|CXXFLAGS)[[:space:]]*=/s/-fstack-protector([[:space:]]|$)/-fstack-protector-strong\1/g' Makefile
 %make_build
 
 %install
