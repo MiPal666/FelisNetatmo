@@ -1,7 +1,7 @@
 # Security maintenance 1.0.1
 
 Baseline: v1.0.0, commit 7b76025e9be4e5076040b4a6ed07ac2218cf1321.
-Tested maintenance candidate: 1.0.1-0.1. Final build candidate: 1.0.1-1, pending package verification and explicit release approval.
+Tested maintenance candidate: 1.0.1-0.1. Final build candidate: 1.0.1-1, package digest and ELF checks passed; installed and running by maintainer report. Pending final installed-file verification, backup cleanup and explicit release approval.
 
 ## Scope and status
 
@@ -38,7 +38,9 @@ Initial native probe build blocked by missing SDK QtTest module; converted to co
 
 Dependency inventory on device: Qt Core/Network 5.6.3+git60-1.19.6.jolla; libsailfishsecrets 0.2.44-1.14.3.jolla; openssl1.1 1.1.1w+git1-1.1.3.jolla. The installed openssl1.1 changelog records packaging/compatibility changes, not post-EOL security backports. System CVE coverage is not established; no bundled libraries were found. Track this separately from application-specific fixes.
 
-Outstanding verification: FORTIFY compiler flags, final RPM integrity and upgrade smoke test, live invalid-TLS/redirect fixtures and destructive Secrets failure/removal scenarios with disposable credentials. Do not risk the working production account for these tests.
+Final RPM 1.0.1-1 SHA256: 527af6b6879cb90b4724692bf97c7f3d53f2eaaa55b607bbcec97749ea815490. Build flags verified: -O2, -Wp,-D_FORTIFY_SOURCE=2, -fstack-protector-strong in CFLAGS/CXXFLAGS with no later weaker flag, -Wformat-security. Final package digest check (rpm -K --nosignature) passed; final ELF confirms PIE, NX stack, GNU_RELRO, BIND_NOW/NOW and stack protector symbol. Maintainer reports final package installed and running. Final installed-file verification and temporary plaintext backup cleanup pending.
+
+Outstanding extended verification: live invalid-TLS/redirect fixtures and destructive Secrets failure/removal scenarios with disposable credentials; exact system CVE coverage remains unverified. Do not risk the working production account for these tests.
 
 ## Recovery limits / rollback
 
