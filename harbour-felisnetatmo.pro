@@ -6,7 +6,8 @@ TARGET = harbour-felisnetatmo
 CONFIG += sailfishapp_no_deploy_qml sailfishapp c++11
 QT += network
 CONFIG += link_pkgconfig
-PKGCONFIG += sailfishsecrets
+# Explicitly link both modules when using link_pkgconfig.
+PKGCONFIG += sailfishapp sailfishsecrets
 QMAKE_CXXFLAGS += -fstack-protector-strong -fPIC
 QMAKE_LFLAGS += -pie -Wl,-z,relro,-z,now
 
