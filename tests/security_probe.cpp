@@ -2,7 +2,12 @@
 // Compile against the same Qt and Sailfish Secrets as the app.
 // This deliberately uses the real internal helpers, not a second implementation.
 #include "../src/netatmoclient.cpp"
-#include <QtTest/QtTest>
+#include <QCoreApplication>
+#include <cstdio>
+
+// Keep checks active even in release builds; no QtTest SDK module needed.
+#define QVERIFY(expr) do { if (!(expr)) { std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #expr); return false; } } while (false)
+#define QCOMPARE(actual, expected) QVERIFY((actual) == (expected))
 #include <QTemporaryDir>
 
 class FakeReply : public QNetworkReply
@@ -40,11 +45,10 @@ private:
     qint64 buffered = 0;
 };
 
-class SecurityProbe : public QObject
+class SecurityProbe
 {
-    Q_OBJECT
-private slots:
-    void requestPolicy()
+public:
+    bool requestPolicy()
     {
         for (const char *endpoint : {tokenUrl, stationsUrl, homeStatusUrl}) {
             QNetworkRequest request{QUrl(QString::fromLatin1(endpoint))};
@@ -55,9 +59,10 @@ private slots:
             QCOMPARE(request.sslConfiguration().protocol(), QSsl::TlsV1_2OrLater);
             QCOMPARE(request.sslConfiguration().peerVerifyMode(), QSslSocket::VerifyPeer);
         }
+        return true;
     }
 
-    void declaredSize()
+    bool declaredSize()
     {
         FakeReply reply;
         guardReply(&reply, maxTokenResponse);
@@ -67,9 +72,10 @@ private slots:
         reply.declare(maxTokenResponse + 1);
         QVERIFY(reply.aborted);
         QVERIFY(reply.property("felisResponseTooLarge").toBool());
+        return true;
     }
 
-    void streamedSize()
+    bool streamedSize()
     {
         FakeReply reply;
         guardReply(&reply, maxReadingsResponse);
@@ -78,9 +84,10 @@ private slots:
         reply.deliver(maxReadingsResponse + 1);
         QVERIFY(reply.aborted);
         QVERIFY(reply.property("felisResponseTooLarge").toBool());
+        return true;
     }
 
-    void credentialValidation()
+    bool credentialValidation()
     {
         QVERIFY(validPayload(makePayload("id", "secret", "refresh", "", 0)));
         QVERIFY(validPayload(makePayload("id", "secret", "refresh", "token-._+/=", 2000000000)));
@@ -90,17 +97,19 @@ private slots:
         QVERIFY(!validPayload(makePayload("id", "secret", "refresh", "", -1)));
         QVERIFY(!validPayload(QByteArray(maxCredentialBytes + 1, 'x')));
         QVERIFY(!validPayload("not-json"));
+        return true;
     }
 
-    void journalIdentifier()
+    bool journalIdentifier()
     {
         const QString id = QUuid::createUuid().toString().mid(1, 36);
         QVERIFY(validSecretId(id));
         QVERIFY(!validSecretId(QStringLiteral("../other")));
         QVERIFY(!validSecretId(QStringLiteral("00000000-0000-0000-0000-000000000000")));
+        return true;
     }
 
-    void localFileLimit()
+    bool localFileLimit()
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -114,8 +123,28 @@ private slots:
         QVERIFY(file.resize(maxReadingsResponse + 1));
         file.close();
         QVERIFY(fromFile(path).isEmpty());
+        return true;
     }
 };
 
-QTEST_GUILESS_MAIN(SecurityProbe)
-#include "security_probe.moc"
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    SecurityProbe probe;
+    int passed = 0;
+    int total = 0;
+    const auto run = [&](const char *name, bool (SecurityProbe::*test)()) {
+        ++total;
+        const bool ok = (probe.*test)();
+        if (ok) ++passed;
+        std::printf("%s %s\n", ok ? "PASS" : "FAIL", name);
+    };
+    run("requestPolicy", &SecurityProbe::requestPolicy);
+    run("declaredSize", &SecurityProbe::declaredSize);
+    run("streamedSize", &SecurityProbe::streamedSize);
+    run("credentialValidation", &SecurityProbe::credentialValidation);
+    run("journalIdentifier", &SecurityProbe::journalIdentifier);
+    run("localFileLimit", &SecurityProbe::localFileLimit);
+    std::printf("%d/%d passed\n", passed, total);
+    return passed == total ? 0 : 1;
+}
