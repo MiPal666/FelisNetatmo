@@ -18,7 +18,7 @@ Source comparison: 12/12 new maintenance wiring conditions met (baseline 0/12 fo
 
 ## Tests
 
-- Standalone QtTest project: tests/security_probe.pro. Build with the matching Sailfish Qt and Sailfish Secrets development libraries and QtTest. Run the resulting security_probe binary in the target environment. It uses the actual production helpers for TLS policy, declared and streamed reply limits, credential validation, UUID validation and local JSON bounds. Native probe not yet executed.
+- Standalone console test project: tests/security_probe.pro. Build with the matching Sailfish Qt Core/Network and Sailfish Secrets development libraries; no QtTest module is required. Run the resulting security_probe binary in the target environment. It uses the actual production helpers for TLS policy, declared and streamed reply limits, credential validation, UUID validation and local JSON bounds. Native probe not yet executed.
 - Use an existing configured installation for migration: verify startup, last readings, interval, HS/GST and cover, and confirm legacy file is gone without printing its contents. Confirm state file contains identifiers/flags only, permissions are 0600, directory 0700.
 - Restart app, reboot phone, verify DeviceLock interaction and continued access.
 - Verify manual/automatic refresh, source labels/timestamps, 429 no extra fallback, offline cache and reconnect. Verify demo before credentials and hidden after setup. Verify saving only the interval does not change credentials.
@@ -26,6 +26,15 @@ Source comparison: 12/12 new maintenance wiring conditions met (baseline 0/12 fo
 - Test denied/cancelled Secrets access. No network request or plaintext fallback while vault is not ready. Retry secure storage; if a rotation was returned but not stored, keep the app open.
 - Test account change and removal with a disposable account: cache and secrets must not survive successful removal; settings interval may remain.
 - Verify clean build, RPM integrity, dynamic version, dependencies, license, hardening, no credentials in payload or logs. Compare production baseline before publishing.
+
+## Device validation — 2026-12-15
+
+Candidate RPM SHA256: 9e591994a3471ac810e1d6006fedb11d6fe94bc7f9ce8c83ffe5e669382ab983.
+Clean build after explicit sailfishapp linkage; RPM hash and installed files verified. PIE, non-executable stack, GNU_RELRO, NOW and stack protector confirmed by readelf. FORTIFY not yet confirmed. Sailjail Internet;Secrets and identity verified.
+Migration from 1.0.0-1 passed without new credentials; legacy JSON absent; journal contains only active and schema, 0600 within 0700 directory. App restart, readings, interval change, offline preservation, reconnect and phone reboot passed by maintainer report.
+Original access expiration 2026-12-09 11:50 local, before successful migration on December 15; successful authenticated readings after migration and reboot demonstrate renewal and persistence of a usable credential set. No separate token identity comparison was performed.
+All ldd dependencies resolved; system libssl/libcrypto 1.1 linked transitively; system OpenSSL 3.5.7 also installed. Public upstream 1.1.1 support ended 2023-09-11. Exact Jolla backport coverage and applicability require package-level review; do not replace system ABI libraries from this app.
+Initial native probe build blocked by missing SDK QtTest module; converted to console checks using the same production helpers. No runtime probe result yet.
 
 ## Recovery limits / rollback
 
