@@ -7,10 +7,18 @@ ApplicationWindow {
     cover: Qt.resolvedUrl("cover/CoverPage.qml")
     allowedOrientations: defaultAllowedOrientations
 
-    Component.onCompleted: {
-        if (!netatmo.configured)
-            pageStack.push(Qt.resolvedUrl("pages/SettingsPage.qml"))
-        else
-            netatmo.refresh()
+    // C++ starts the first refresh only after Secrets migration/recovery.
+    property bool initialAccessChecked: false
+    function checkInitialAccess() {
+        if (!initialAccessChecked && netatmo.credentialsReady) {
+            initialAccessChecked = true
+            if (!netatmo.configured)
+                pageStack.push(Qt.resolvedUrl("pages/SettingsPage.qml"))
+        }
+    }
+    Component.onCompleted: checkInitialAccess()
+    Connections {
+        target: netatmo
+        onCredentialsReadyChanged: appWindow.checkInitialAccess()
     }
 }
