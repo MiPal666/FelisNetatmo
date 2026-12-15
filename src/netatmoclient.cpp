@@ -14,6 +14,8 @@
 #include <QTimer>
 #include <QNetworkRequest>
 #include <QSaveFile>
+#include <QSslConfiguration>
+#include <QSslSocket>
 #include <QStandardPaths>
 #include <QUrlQuery>
 
@@ -21,6 +23,18 @@ namespace {
 const char *tokenUrl = "https://api.netatmo.com/oauth2/token";
 const char *stationsUrl = "https://api.netatmo.com/api/getstationsdata";
 const char *homeStatusUrl = "https://api.netatmo.com/api/homestatus";
+
+// These three fixed API endpoints never need to redirect. Refuse all 3xx
+// instead of allowing an OAuth POST or Authorization header to be replayed.
+void secureRequest(QNetworkRequest &request)
+{
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::ManualRedirectPolicy);
+    QSslConfiguration tls = request.sslConfiguration();
+    tls.setProtocol(QSsl::TlsV1_2OrLater);
+    tls.setPeerVerifyMode(QSslSocket::VerifyPeer);
+    request.setSslConfiguration(tls);
+}
 
 // Guard against endless network waits (e.g. disconnected Wi-Fi / broken DNS).
 // The aborted reply follows the normal error path; no new request overlaps it.
@@ -412,6 +426,7 @@ void NetatmoClient::requestToken()
 {
     setRequestStatus(tr("Refreshing access token..."));
     QNetworkRequest request(QUrl(QString::fromLatin1(tokenUrl)));
+    secureRequest(request);
     request.setHeader(QNetworkRequest::ContentTypeHeader,
                       QStringLiteral("application/x-www-form-urlencoded"));
     QUrlQuery form;
@@ -426,6 +441,14 @@ void NetatmoClient::requestToken()
         const int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QNetworkReply::NetworkError error = reply->error();
         reply->deleteLater();
+        if (http >= 300 && http < 400) {
+            finishWithError(tr("Unexpected Netatmo HTTP redirect."));
+            return;
+        }
+        if (error == QNetworkReply::SslHandshakeFailedError) {
+            finishWithError(tr("Netatmo TLS verification failed."));
+            return;
+        }
         if (error != QNetworkReply::NoError || http != 200) {
             qWarning() << "Felis Netatmo: OAuth HTTP" << http << "network error" << int(error);
             finishWithError(tr("Netatmo authentication failed (HTTP %1). Check the token and connection.").arg(http));
@@ -471,6 +494,7 @@ void NetatmoClient::requestHomeStatus()
     query.addQueryItem(QStringLiteral("home_id"), m_homeId);
     url.setQuery(query);
     QNetworkRequest request(url);
+    secureRequest(request);
     request.setRawHeader("Authorization", "Bearer " + m_accessToken.toUtf8());
     QNetworkReply *reply = m_network.get(request);
     addTimeout(reply);
@@ -479,6 +503,14 @@ void NetatmoClient::requestHomeStatus()
         const int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QNetworkReply::NetworkError error = reply->error();
         reply->deleteLater();
+        if (http >= 300 && http < 400) {
+            finishWithError(tr("Unexpected Netatmo HTTP redirect."));
+            return;
+        }
+        if (error == QNetworkReply::SslHandshakeFailedError) {
+            finishWithError(tr("Netatmo TLS verification failed."));
+            return;
+        }
         if (http == 401) {
             if (!m_retriedAuth) {
                 m_retriedAuth = true;
@@ -531,6 +563,7 @@ void NetatmoClient::requestStationsData(bool forDiscovery)
         setRequestStatus(m_hsFailureCause.isEmpty() ? tr("Loading GST...") : m_hsFailureCause);
     qInfo() << "Felis Netatmo: request GST; discovery" << forDiscovery;
     QNetworkRequest request(QUrl(QString::fromLatin1(stationsUrl)));
+    secureRequest(request);
     request.setRawHeader("Authorization", "Bearer " + m_accessToken.toUtf8());
     QNetworkReply *reply = m_network.get(request);
     addTimeout(reply);
@@ -539,6 +572,14 @@ void NetatmoClient::requestStationsData(bool forDiscovery)
         const int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QNetworkReply::NetworkError error = reply->error();
         reply->deleteLater();
+        if (http >= 300 && http < 400) {
+            finishWithError(tr("Unexpected Netatmo HTTP redirect."));
+            return;
+        }
+        if (error == QNetworkReply::SslHandshakeFailedError) {
+            finishWithError(tr("Netatmo TLS verification failed."));
+            return;
+        }
         if (http == 401) {
             if (!m_retriedAuth) {
                 m_retriedAuth = true;
