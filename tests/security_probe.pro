@@ -1,4 +1,4 @@
-QT += core network testlib
+QT += core network
 QT -= gui
 CONFIG += console testcase c++11 link_pkgconfig
 CONFIG -= app_bundle
