@@ -38,7 +38,7 @@ Page {
             MenuItem {
                 // Demo is for first-time/offline previews only. Once API
                 // credentials are saved, this action must not replace live data.
-                visible: !netatmo.configured
+                visible: netatmo.credentialsReady && !netatmo.configured
                 text: netatmo.demoMode ? qsTr("Exit demo") : qsTr("Demo data")
                 onClicked: netatmo.setDemoMode(!netatmo.demoMode)
             }
