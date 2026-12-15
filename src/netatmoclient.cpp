@@ -19,6 +19,7 @@
 #include <QStandardPaths>
 #include <QUrlQuery>
 #include <QUuid>
+#include <QStringList>
 #include <Secrets/secret.h>
 #include <Secrets/storedsecretrequest.h>
 #include <Secrets/storesecretrequest.h>
@@ -295,11 +296,6 @@ bool NetatmoClient::resetAccountCache()
     return true;
 }
 
-QByteArray NetatmoClient::credentialPayload() const
-{
-    return makePayload(m_clientId, m_clientSecret, m_refreshToken, m_accessToken, m_accessExpires);
-}
-
 bool NetatmoClient::applyCredentials(const QByteArray &payload)
 {
     if (!validPayload(payload))
@@ -426,6 +422,22 @@ void NetatmoClient::storeCredentials(const QByteArray &payload, bool resetCache,
 
 void NetatmoClient::initializeCredentials()
 {
+    if (!m_credentialLock) {
+        const QString dir = configDir();
+        if (!QDir().mkpath(dir) || !QFile(dir).setPermissions(
+                    QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner)) {
+            finishInitialization(false);
+            return;
+        }
+        m_credentialLock.reset(new QLockFile(dir + QStringLiteral("/credential.lock")));
+        m_credentialLock->setStaleLockTime(0);
+        if (!m_credentialLock->tryLock(0)) {
+            m_credentialLock.reset();
+            finishInitialization(false);
+            return;
+        }
+    }
+    m_credentialState.clear();
     const QString path = configDir() + QLatin1Char('/') + stateFile;
     if (QFileInfo::exists(path)) {
         m_credentialState = fromFile(path);
@@ -497,7 +509,18 @@ void NetatmoClient::recoverCredentials()
                 finishInitialization(false);
                 return;
             }
-            cleanupRetired([this](bool clean) { finishInitialization(clean); });
+            cleanupRetired([this, bytes](bool clean) {
+                if (!clean) {
+                    finishInitialization(false);
+                } else if (!m_pendingRotation.isEmpty() && bytes != m_pendingRotation) {
+                    // The provider may already have revoked the old refresh token.
+                    // Retry the exact in-memory response; never fetch another token first.
+                    storeCredentials(m_pendingRotation, false,
+                                     [this](bool saved) { finishInitialization(saved); });
+                } else {
+                    finishInitialization(true);
+                }
+            });
         });
         return;
     }
@@ -521,7 +544,18 @@ void NetatmoClient::storageFailure()
     m_refreshTimer.stop();
     emit credentialsReadyChanged();
     emit configuredChanged();
-    finishWithError(tr("Secure credential storage failed. Restart the app before retrying."));
+    finishWithError(m_pendingRotation.isEmpty()
+                    ? tr("Secure credential storage failed. Retry secure storage.")
+                    : tr("Rotated token not saved. Keep the app open and retry secure storage."));
+}
+
+void NetatmoClient::retrySecureStorage()
+{
+    if (m_busy || m_credentialsReady)
+        return;
+    setError(QString());
+    setBusy(true);
+    initializeCredentials();
 }
 
 void NetatmoClient::finishInitialization(bool success)
@@ -530,6 +564,7 @@ void NetatmoClient::finishInitialization(bool success)
         storageFailure();
         return;
     }
+    m_pendingRotation.clear();
     m_credentialsReady = true;
     if (configured())
         loadCache();
@@ -787,12 +822,13 @@ void NetatmoClient::requestToken()
     secureRequest(request);
     request.setHeader(QNetworkRequest::ContentTypeHeader,
                       QStringLiteral("application/x-www-form-urlencoded"));
-    QUrlQuery form;
-    form.addQueryItem(QStringLiteral("grant_type"), QStringLiteral("refresh_token"));
-    form.addQueryItem(QStringLiteral("client_id"), m_clientId);
-    form.addQueryItem(QStringLiteral("client_secret"), m_clientSecret);
-    form.addQueryItem(QStringLiteral("refresh_token"), m_refreshToken);
-    QNetworkReply *reply = m_network.post(request, form.query(QUrl::FullyEncoded).toUtf8());
+    // QUrlQuery leaves literal '+' untouched; encode OAuth form values
+    // explicitly so '+' and '%' in a credential cannot change its meaning.
+    const QByteArray form = QByteArray("grant_type=refresh_token&client_id=")
+            + QUrl::toPercentEncoding(m_clientId)
+            + "&client_secret=" + QUrl::toPercentEncoding(m_clientSecret)
+            + "&refresh_token=" + QUrl::toPercentEncoding(m_refreshToken);
+    QNetworkReply *reply = m_network.post(request, form);
     guardReply(reply, maxTokenResponse);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         const qint64 limit = maxTokenResponse;
@@ -823,7 +859,9 @@ void NetatmoClient::requestToken()
         const QVariantMap data = QJsonDocument::fromJson(bytes).object().toVariantMap();
         const QString newAccess = data.value(QStringLiteral("access_token")).toString();
         const QString newRefresh = data.value(QStringLiteral("refresh_token")).toString();
-        if (newAccess.isEmpty() || newRefresh.isEmpty()) {
+        if (newAccess.isEmpty() || newRefresh.isEmpty()
+                || data.value(QStringLiteral("access_token")).type() != QVariant::String
+                || data.value(QStringLiteral("refresh_token")).type() != QVariant::String) {
             finishWithError(tr("Netatmo did not return valid tokens."));
             return;
         }
@@ -834,11 +872,13 @@ void NetatmoClient::requestToken()
         const qint64 expires = QDateTime::currentMSecsSinceEpoch() / 1000
                 + (ttlOk ? qBound<qint64>(0, ttl, 86400) : 0);
         const QByteArray payload = makePayload(m_clientId, m_clientSecret, newRefresh, newAccess, expires);
+        m_pendingRotation = payload;
         storeCredentials(payload, false, [this](bool ok) {
             if (!ok) {
                 storageFailure();
                 return;
             }
+            m_pendingRotation.clear();
             requestReadings();
         });
     });
