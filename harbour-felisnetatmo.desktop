@@ -5,6 +5,6 @@ Exec=harbour-felisnetatmo
 Icon=harbour-felisnetatmo
 X-Nemo-Application-Type=silica-qt5
 [X-Sailjail]
-Permissions=Internet
+Permissions=Internet;Secrets
 OrganizationName=cz.mipal
 ApplicationName=harbour-felisnetatmo
