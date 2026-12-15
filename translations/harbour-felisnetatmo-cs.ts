@@ -279,7 +279,7 @@
     </message>
     <message>
       <source>Leave Client Secret and Refresh Token empty to keep your existing credentials. To change access, enter all three fields. Credentials are stored in Sailfish Secrets.</source>
-      <translation>Chceš-li ponechat současné přístupové údaje, nech Client Secret a Refresh Token prázdné. Pro změnu přístupu vyplň všechny tři položky. Údaje se ukládají lokálně, bez šifrování.</translation>
+      <translation>Chceš-li ponechat současné přístupové údaje, nech Client Secret a Refresh Token prázdné. Pro změnu přístupu vyplň všechny tři položky. Údaje se ukládají do Sailfish Secrets.</translation>
     </message>
   </context>
   <context>
