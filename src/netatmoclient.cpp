@@ -582,8 +582,14 @@ void NetatmoClient::finishInitialization(bool success)
     }
     m_pendingRotation.clear();
     m_credentialsReady = true;
-    if (configured())
+    if (configured()) {
+        // Recovery can complete a credential save started in demo mode.
+        if (m_demo) {
+            m_demo = false;
+            emit demoModeChanged();
+        }
         loadCache();
+    }
     setBusy(false);
     emit configuredChanged();
     emit credentialsReadyChanged();
