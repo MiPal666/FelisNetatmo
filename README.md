@@ -75,6 +75,12 @@ The dial uses **Felis Netatmo display thresholds**, inspired by the Netatmo inte
 
 The dial visually stops at 2,000 ppm, but the displayed ppm value does **not** stop there. When no valid CO₂ reading exists, the indicator is neutral gray.
 
+## Install via Harpoon
+
+Open [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), choose **Scan QR code** and scan the code below to add the application and receive future updates from GitHub Releases. Alternatively, add the [repository URL](https://github.com/MiPal666/FelisNetatmo) manually.
+
+<img src="docs/harpoon-qr.svg" alt="Harpoon QR code for FelisNetatmo" width="222">
+
 ## Build and install
 
 Use a Sailfish SDK build engine and an installed target matching your device's architecture (for example, an **aarch64** target). This project uses **Qt 5, C++11, qmake and Sailfish Silica**.
